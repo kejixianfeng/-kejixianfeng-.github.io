@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI用具筛选程序</title>
+    <!-- 引入 Font Awesome 图标库 -->
+    <script src="https://image.uc.cn/s/uae/g/3n/mos-production/fontawesome-free-7.1.0-web/js/all.min.js"></script>
+<link rel="stylesheet" href="https://image.uc.cn/s/uae/g/3n/mos-production/fontawesome-free-7.1.0-web/css/fontawesome.min.css">
+    <style>
+        :root {
+            --bg-color: #111;
+            --card-bg: #1e1e1e;
+            --text-main: #ffffff;
+            --text-sub: #b0b0b0;
+            --accent-color: #007bff;
+            --accent-glow: rgba(0, 123, 255, 0.5);
+            --card-hover-bg: #2a2a2a;
+            --transition-speed: 0.3s;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            overflow-x: hidden;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        /* 粒子背景画布 */
+        #particle-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1;
+            pointer-events: none;
+        }
+
+        /* 主容器 */
+        .container {
+            width: 90%;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 40px 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            z-index: 1;
+        }
+
+        /* 标题淡入动画 */
+        .header {
+            text-align: center;
+            margin-bottom: 50px;
+            opacity: 0;
+            animation: fadeInDown 1s ease-out forwards;
+        }
+
+        .header h1 {
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+            background: linear-gradient(135deg, #fff 0%, #a0a0a0 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .header p {
+            color: var(--text-sub);
+            font-size: 1.1rem;
+        }
+
+        /* 输入区域 */
+        .input-section {
+            width: 100%;
+            max-width: 800px;
+            margin-bottom: 50px;
+            position: relative;
+        }
+
+        .input-wrapper {
+            position: relative;
+            background: var(--card-bg);
+            border-radius: 15px;
+            padding: 10px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            transition: var(--transition-speed);
+        }
+
+        /* 输入框聚焦发光动画 */
+        .input-wrapper:focus-within {
+            box-shadow: 0 0 20px var(--accent-glow);
+            border: 1px solid var(--accent-color);
+        }
+
+        textarea {
+            width: 100%;
+            height: 120px;
+            background: transparent;
+            border: none;
+            color: var(--text-main);
+            font-size: 1.1rem;
+            padding: 15px;
+            resize: none;
+            outline: none;
+            font-family: inherit;
+        }
+
+        textarea::placeholder {
+            color: #666;
+        }
+
+        .action-row {
+            display: flex;
+            justify-content: flex-end;
+            padding: 0 15px 15px 15px;
+        }
+
+        /* 按钮悬停缩放动画 */
+        .submit-btn {
+            background: linear-gradient(135deg, var(--accent-color), #0056b3);
+            color: white;
+            border: none;
+            padding: 12px 30px;
+            border-radius: 30px;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .submit-btn:hover {
+            transform: scale(1.05);
+            box-shadow: 0 5px 15px var(--accent-glow);
+        }
+
+        .submit-btn:active {
+            transform: scale(0.98);
+        }
+
+        /* 加载指示器动画 */
+        .loader-container {
+            display: none;
+            justify-content: center;
+            margin: 20px 0;
+        }
+
+        .spinner {
+            width: 40px;
+            height: 40px;
+            border: 4px solid rgba(255, 255, 255, 0.1);
+            border-left-color: var(--accent-color);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        /* 结果展示区域 */
+        .results-section {
+            width: 100%;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 25px;
+            perspective: 1000px; /* 为3D效果做准备 */
+        }
+
+        /* 卡片样式 */
+        .card {
+            background: var(--card-bg);
+            border-radius: 20px;
+            padding: 30px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+            border: 1px solid #333;
+            transition: transform 0.1s, box-shadow 0.3s, border-color 0.3s;
+            position: relative;
+            overflow: hidden;
+            opacity: 0;
+            transform: translateY(20px);
+            animation: fadeInUp 0.6s ease-out forwards;
+        }
+
+        /* 卡片悬停3D倾斜效果由JS辅助，这里处理基础悬停 */
+        .card:hover {
+            box-shadow: 0 15px 35px rgba(0,0,0,0.6);
+            z-index: 10;
+        }
+
+        /* 推荐高亮样式 */
+        .card.recommended {
+            border: 2px solid var(--accent-color);
+            box-shadow: 0 0 25px var(--accent-glow);
+            transform: scale(1.02);
+            z-index: 5;
+        }
+
+        .card.recommended::before {
+            content: '最佳推荐';
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            background: var(--accent-color);
+            color: white;
+            font-size: 0.7rem;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-weight: bold;
+        }
+
+        .card-icon {
+            font-size: 3rem;
+            margin-bottom: 20px;
+            color: var(--text-main);
+            transition: color 0.3s;
+        }
+
+        .card:hover .card-icon {
+            color: var(--accent-color);
+        }
+
+        .card h3 {
+            font-size: 1.5rem;
+            margin-bottom: 10px;
+        }
+
+        .card p {
+            color: var(--text-sub);
+            font-size: 0.9rem;
+            line-height: 1.5;
+            margin-bottom: 25px;
+            flex-grow: 1;
+        }
+
+        .card-btn {
+            padding: 10px 25px;
+            border: 1px solid var(--text-sub);
+            background: transparent;
+            color: var(--text-main);
+            border-radius: 20px;
+            text-decoration: none;
+            transition: all 0.3s;
+            display: inline-block;
+        }
+
+        .card-btn:hover {
+            background: var(--text-main);
+            color: var(--bg-color);
+            border-color: var(--text-main);
+        }
+
+        /* 动画关键帧 */
+        @keyframes fadeInDown {
+            from { opacity: 0; transform: translateY(-30px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        @keyframes fadeInUp {
+            from { opacity: 0; transform: translateY(30px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        /* 响应式调整 */
+        @media (max-width: 768px) {
+            .header h1 { font-size: 2rem; }
+            .results-section { grid-template-columns: 1fr; }
+            .container { padding: 20px 15px; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 粒子背景 -->
+    <canvas id="particle-canvas"></canvas>
+
+    <main class="container">
+        <!-- 标题区域 -->
+        <header class="header">
+            <h1>AI用具筛选程序</h1>
+            <p>输入您的需求，为您智能匹配最合适的AI工具</p>
+        </header>
+
+        <!-- 输入区域 -->
+        <section class="input-section">
+            <div class="input-wrapper">
+                <textarea id="taskInput" placeholder="请输入您的任务需求，例如：写周报、制作HSE安全视频、整理会议纪要..."></textarea>
+                <div class="action-row">
+                    <button class="submit-btn" id="analyzeBtn">
+                        <i class="fa-solid fa-wand-magic-sparkles"></i> 开始筛选
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- 加载动画 -->
+        <div class="loader-container" id="loader">
+            <div class="spinner"></div>
+        </div>
+
+        <!-- 结果展示区域 -->
+        <section class="results-section" id="resultsGrid">
+            <!-- 卡片将通过JS动态生成，但为了SEO和无JS环境，这里预留结构，实际由JS控制渲染 -->
+        </section>
+    </main>
+
+    <script>
+        // === 1. 数据配置 ===
+        const aiModels = [
+            {
+                id: 'tongyi',
+                name: '通义千问',
+                icon: 'fa-solid fa-pen-nib',
+                desc: '擅长文档处理、周报撰写、会议纪要整理，是您的高效办公助手。',
+                url: 'https://tongyi.aliyun.com/qianwen/',
+                keywords: ['周报', '月报', '报告', '文档', '会议纪要', '通知', '通报']
+            },
+            {
+                id: 'capcut',
+                name: '剪映AI',
+                icon: 'fa-solid fa-video',
+                desc: '专注于视频剪辑与制作，轻松生成HSE安全视频和各类宣传片。',
+                url: 'https://www.capcut.cn/ai',
+                keywords: ['视频', '剪辑', '制作', '安全视频', 'HSE', '宣传片']
+            },
+            {
+                id: 'kimi',
+                name: 'Kimi',
+                icon: 'fa-solid fa-code',
+                desc: '强大的代码理解与生成能力，辅助编程开发、算法调试与代码优化。',
+                url: 'https://kimi.moonshot.cn',
+                keywords: ['代码', '编程', '开发', '调试', '算法']
+            },
+            {
+                id: 'wenxin',
+                name: '文心一言',
+                icon: 'fa-solid fa-brain',
+                desc: '知识渊博的问答专家，提供精准的信息搜索、咨询与知识问答服务。',
+                url: 'https://yiyan.baidu.com',
+                keywords: ['问答', '知识', '搜索', '咨询', '信息']
+            },
+            {
+                id: 'xinghuo',
+                name: '讯飞星火',
+                icon: 'fa-solid fa-star',
+                desc: '全能型通用大模型，适用于各种通用场景，为您提供广泛的智能支持。',
+                url: 'https://xinghuo.xfyun.cn',
+                keywords: [] // 默认兜底
+            }
+        ];
+
+        // === 2. 核心逻辑 ===
+        const taskInput = document.getElementById('taskInput');
+        const analyzeBtn = document.getElementById('analyzeBtn');
+        const resultsGrid = document.getElementById('resultsGrid');
+        const loader = document.getElementById('loader');
+
+        // 初始化渲染所有卡片
+        function renderCards(recommendedId = null) {
+            resultsGrid.innerHTML = '';
+            
+            // 如果有推荐ID，将其排在前面，否则保持原顺序
+            const sortedModels = recommendedId 
+                ? [aiModels.find(m => m.id === recommendedId), ...aiModels.filter(m => m.id !== recommendedId)]
+                : aiModels;
+
+            sortedModels.forEach((model, index) => {
+                const isRecommended = model.id === recommendedId;
+                const card = document.createElement('article');
+                card.className = `card ${isRecommended ? 'recommended' : ''}`;
+                // 延迟动画，增加层次感
+                card.style.animationDelay = `${index * 0.1}s`;
+                
+                card.innerHTML = `
+                    <div class="card-icon"><i class="${model.icon}"></i></div>
+                    <h3>${model.name}</h3>
+                    <p>${model.desc}</p>
+                    <a href="${model.url}" target="_blank" class="card-btn">
+                        前往使用 <i class="fa-solid fa-arrow-right"></i>
+                    </a>
+                `;
+
+                // 添加3D倾斜事件监听
+                card.addEventListener('mousemove', handleCardTilt);
+                card.addEventListener('mouseleave', resetCardTilt);
+
+                resultsGrid.appendChild(card);
+            });
+        }
+
+        // 匹配逻辑
+        function analyzeTask() {
+            const text = taskInput.value.trim();
+            if (!text) {
+                // 简单的输入框抖动提示，不使用alert
+                taskInput.parentElement.style.animation = 'shake 0.5s';
+                setTimeout(() => taskInput.parentElement.style.animation = '', 500);
+                return;
+            }
+
+            // 显示加载动画
+            loader.style.display = 'flex';
+            resultsGrid.style.opacity = '0.5';
+
+            // 模拟计算延迟（提升用户体验感）
+            setTimeout(() => {
+                let recommendedId = 'xinghuo'; // 默认为讯飞星火
+
+                for (const model of aiModels) {
+                    if (model.keywords.length > 0) {
+                        const found = model.keywords.some(keyword => text.includes(keyword));
+                        if (found) {
+                            recommendedId = model.id;
+                            break;
+                        }
+                    }
+                }
+
+                // 重新渲染并高亮推荐
+                renderCards(recommendedId);
+                
+                // 恢复UI
+                loader.style.display = 'none';
+                resultsGrid.style.opacity = '1';
+                
+                // 滚动到结果区域
+                resultsGrid.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }, 800);
+        }
+
+        // === 3. 交互效果 ===
+
+        // 按钮点击
+        analyzeBtn.addEventListener('click', analyzeTask);
+
+        // 3D Tilt 效果逻辑
+        function handleCardTilt(e) {
+            const card = e.currentTarget;
+            const rect = card.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            
+            const centerX = rect.width / 2;
+            const centerY = rect.height / 2;
+            
+            // 计算旋转角度 (限制在 +/- 10度)
+            const rotateX = ((y - centerY) / centerY) * -5;
+            const rotateY = ((x - centerX) / centerX) * 5;
+
+            card.style.transform = `perspective(1000px) rotateX(${rotateX}deg) rotateY(${rotateY}deg) scale(1.02)`;
+        }
+
+        function resetCardTilt(e) {
+            const card = e.currentTarget;
+            // 如果是推荐卡片，保持轻微放大，否则复位
+            const isRecommended = card.classList.contains('recommended');
+            card.style.transform = isRecommended 
+                ? 'perspective(1000px) rotateX(0) rotateY(0) scale(1.02)' 
+                : 'perspective(1000px) rotateX(0) rotateY(0) scale(1)';
+        }
+
+        // 添加抖动动画样式
+        const styleSheet = document.createElement("style");
+        styleSheet.innerText = `
+            @keyframes shake {
+                0%, 100% { transform: translateX(0); }
+                25% { transform: translateX(-5px); }
+                75% { transform: translateX(5px); }
+            }
+        `;
+        document.head.appendChild(styleSheet);
+
+        // === 4. 粒子背景系统 ===
+        const canvas = document.getElementById('particle-canvas');
+        const ctx = canvas.getContext('2d');
+        let particles = [];
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+
+        class Particle {
+            constructor() {
+                this.x = Math.random() * canvas.width;
+                this.y = Math.random() * canvas.height;
+                this.vx = (Math.random() - 0.5) * 0.5;
+                this.vy = (Math.random() - 0.5) * 0.5;
+                this.size = Math.random() * 2 + 1;
+                this.color = `rgba(255, 255, 255, ${Math.random() * 0.3 + 0.1})`;
+            }
+
+            update() {
+                this.x += this.vx;
+                this.y += this.vy;
+
+                // 边界反弹
+                if (this.x < 0 || this.x > canvas.width) this.vx *= -1;
+                if (this.y < 0 || this.y > canvas.height) this.vy *= -1;
+            }
+
+            draw() {
+                ctx.fillStyle = this.color;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        function initParticles() {
+            particles = [];
+            const particleCount = Math.min(window.innerWidth / 10, 100); // 根据屏幕宽度决定数量
+            for (let i = 0; i < particleCount; i++) {
+                particles.push(new Particle());
+            }
+        }
+
+        function animateParticles() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            for (let i = 0; i < particles.length; i++) {
+                particles[i].update();
+                particles[i].draw();
+
+                // 连线效果
+                for (let j = i; j < particles.length; j++) {
+                    const dx = particles[i].x - particles[j].x;
+                    const dy = particles[i].y - particles[j].y;
+                    const distance = Math.sqrt(dx * dx + dy * dy);
+
+                    if (distance < 100) {
+                        ctx.beginPath();
+                        ctx.strokeStyle = `rgba(255, 255, 255, ${0.1 - distance/1000})`;
+                        ctx.lineWidth = 0.5;
+                        ctx.moveTo(particles[i].x, particles[i].y);
+                        ctx.lineTo(particles[j].x, particles[j].y);
+                        ctx.stroke();
+                    }
+                }
+            }
+            requestAnimationFrame(animateParticles);
+        }
+
+        // 初始化
+        window.addEventListener('resize', () => {
+            resizeCanvas();
+            initParticles();
+        });
+
+        // 页面加载完成后执行
+        document.addEventListener('DOMContentLoaded', () => {
+            resizeCanvas();
+            initParticles();
+            animateParticles();
+            renderCards(); // 初始显示所有卡片
+        });
+
+    </script>
+</body>
+</html>
